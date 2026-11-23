@@ -1,5 +1,7 @@
 # 战舰世界国服船池提交
 
+视频教程: https://www.bilibili.com/video/BV15KyLz8E4R/
+
 油猴脚本 + Chrome/Edge 扩展：读取国服官网的账号ID与港口战舰ID，提交到 [wows.shinoaki.com](https://wows.shinoaki.com)，用于统计国服玩家的圣诞船池与掉落概率。
 
 ## 采集内容
