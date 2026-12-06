@@ -29,6 +29,8 @@
 
 ## 安装
 
+### B张视频教程 https://www.bilibili.com/video/BV15KyLz8E4R/
+
 ### 第一步：安装 Tampermonkey
 
 | 浏览器 | 官方地址 |
