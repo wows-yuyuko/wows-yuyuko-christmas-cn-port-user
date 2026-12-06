@@ -372,10 +372,7 @@
         panel.innerHTML =
             '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
             '  <span style="font-weight:600;font-size:14px">圣诞船池提交（' + SITE.region.name + '）</span>' +
-            '  <span style="display:flex;align-items:center;gap:9px">' +
-            '    <span data-role="collapse" title="收起为图标" style="cursor:pointer;color:#8b98ab;font-size:15px;line-height:1">&laquo;</span>' +
-            '    <span data-role="close" title="关闭" style="cursor:pointer;color:#8b98ab;font-size:16px;line-height:1">&times;</span>' +
-            '  </span>' +
+            '  <span data-role="close" title="收起为图标" style="cursor:pointer;color:#8b98ab;font-size:16px;line-height:1">&times;</span>' +
             '</div>' +
 
             '<div style="background:#161b24;border:1px solid #2f3b4d;border-radius:8px;padding:9px 10px;margin-bottom:10px;color:#b6c2d2">' +
@@ -407,8 +404,8 @@
             '</div>' +
             '<div data-role="message" style="margin-top:8px;word-break:break-all;min-height:20px"></div>';
 
-        panel.querySelector('[data-role="close"]').addEventListener('click', () => panel.remove());
-        panel.querySelector('[data-role="collapse"]').addEventListener('click', collapse);
+        // 直接 remove 会被 MutationObserver 立刻重新挂载，收起必须走 collapse()
+        panel.querySelector('[data-role="close"]').addEventListener('click', collapse);
         panel.querySelector('[data-role="fetch"]').addEventListener('click', fetchData);
         panel.querySelector('[data-role="submit"]').addEventListener('click', submit);
         return panel;
