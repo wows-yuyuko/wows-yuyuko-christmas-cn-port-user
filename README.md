@@ -1,23 +1,35 @@
-# 战舰世界国服船池提交
+# 战舰世界船池提交
 
-油猴脚本 + Chrome/Edge 扩展：读取国服官网的账号ID与港口战舰ID，提交到 [wows.shinoaki.com](https://wows.shinoaki.com)，用于统计国服玩家的圣诞船池与掉落概率。
+油猴脚本：读取官网的账号ID与港口战舰ID，提交到 [wows.shinoaki.com](https://wows.shinoaki.com)，用于统计玩家的圣诞船池与掉落概率。
+
+支持国服、亚服、美服、欧服四个服务器，在任意一个区的军械库或指挥官日志页面都能用。
+
+## 支持的服务器
+
+| 服务器 | 军械库 | 指挥官日志 | vortex |
+| --- | --- | --- | --- |
+| 国服 | [armory.wowsgame.cn](https://armory.wowsgame.cn/zh-cn/) | [logbook.wowsgame.cn](https://logbook.wowsgame.cn/) | vortex.wowsgame.cn |
+| 亚服 | [armory.worldofwarships.asia](https://armory.worldofwarships.asia/zh-sg/) | logbook.worldofwarships.asia | vortex.worldofwarships.asia |
+| 美服 | [armory.worldofwarships.com](https://armory.worldofwarships.com/zh-sg/) | logbook.worldofwarships.com | vortex.worldofwarships.com |
+| 欧服 | [armory.worldofwarships.eu](https://armory.worldofwarships.eu/zh-sg/) | logbook.worldofwarships.eu | vortex.worldofwarships.eu |
+
+语言前缀按当前页面地址自动识别，例如 `/zh-sg/`、`/en/`、`/zh-cn/`。
 
 ## 采集内容
 
 | 数据 | 说明 |
 | --- | --- |
-| 账号ID | 国服官网 `api/account/info/` 返回的 `id` |
+| 账号ID | 官网 `/{语言}/api/account/info/` 返回的 `id` |
 | 战舰ID列表 | vortex `inventory` 接口中的 `data.inventory.vehicles` |
+| 服务器 | 由当前页面域名判断，随提交报文一起上传（`cn` / `asia` / `na` / `eu`） |
 
 - 仅在你点击「获取我的数据」后才发起请求，页面加载时不联网
 - 不会采集密码、令牌、战绩、聊天等任何其他信息
-- 数据只缓存在浏览器本地（`localStorage`），可随时清除
+- 数据按服务器分开缓存在浏览器本地，切换服务器不会串数据
 
 ## 安装
 
-### 油猴脚本（Tampermonkey）
-
-**第一步：安装 Tampermonkey（官方商店地址）**
+### 第一步：安装 Tampermonkey
 
 | 浏览器 | 官方地址 |
 | --- | --- |
@@ -27,7 +39,7 @@
 
 官网：https://www.tampermonkey.net/
 
-**第二步：安装脚本**
+### 第二步：安装脚本
 
 打开安装链接，在 Tampermonkey 提示页点击「安装」：
 
@@ -37,7 +49,7 @@ https://cdn.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/
 
 脚本带 `@updateURL` / `@downloadURL`，发布新版本后 Tampermonkey 会自动检查更新（默认每 24 小时一次，也可在管理面板手动「检查脚本更新」）。
 
-**第三步：开启用户脚本权限（Chrome / Edge 必做）**
+### 第三步：开启用户脚本权限（Chrome / Edge 必做）
 
 新版 Chrome / Edge 默认关闭了 Tampermonkey 执行用户脚本的权限，不开会导致脚本完全不会注入（页面上没有任何面板）。
 
@@ -61,50 +73,25 @@ Chrome：
 
 Firefox 的 Tampermonkey 默认就允许运行用户脚本，无需此步骤。
 
-### Chrome 扩展
-
-插件尚未上架 Chrome 应用商店，目前只能本地加载：
-
-1. 打开 `chrome://extensions`
-2. 打开右上角「开发者模式」
-3. 点击「加载已解压的扩展程序」，选择本仓库的 `extension` 目录
-
-### Edge 扩展
-
-插件尚未上架 Edge 加载项商店，目前只能本地加载：
-
-1. 打开 `edge://extensions`
-2. 打开左侧「开发人员模式」
-3. 点击「加载解压缩的扩展」，选择本仓库的 `extension` 目录
-
-> 解压加载的扩展不会自动更新，拉取新代码后在扩展管理页点击刷新即可。
-
-### Firefox
-
-- **油猴脚本**：Firefox 版 Tampermonkey 可直接使用同一个 `.user.js` 安装链接，功能与 Chrome/Edge 一致
-- **扩展**：暂未适配。Firefox 的 MV3 不支持 `background.service_worker`，需要单独的 Firefox manifest 才能加载；目前请使用油猴脚本
-
 ## 使用
 
-1. 在浏览器中登录国服官网
-2. 打开 [armory.wowsgame.cn](https://armory.wowsgame.cn/zh-cn/) 或 [logbook.wowsgame.cn/profile](https://logbook.wowsgame.cn/profile)
+1. 在浏览器中登录对应服务器的官网
+2. 打开该区的军械库（或指挥官日志），例如 <https://armory.worldofwarships.asia/zh-sg/>
 3. 左上角面板点击「获取我的数据」，脚本会请求账号信息与港口数据
 4. 确认数量无误后点击「提交到网站」
 
+面板挡视线时可以点标题栏的 `«` 收起：会缩成左侧边缘的一个小图标，点一下展开，按住可以沿左边上下拖动。收起状态和图标位置会记住，下次打开还是原样。
+
 限制：
 
-- 仅支持国服（CN）账号
 - 账号需先在站内查询过战绩，否则提交会提示 `accountId不存在`
+- 同一账号两次提交需间隔 10 秒
 
 ## 目录结构
 
 ```
 .
 ├── wows-christmas-cn-port.user.js   # 油猴脚本
-├── extension/                       # Chrome / Edge 扩展
-│   ├── manifest.json
-│   ├── content.js
-│   └── service-worker.js
 └── images/                          # README 安装说明截图
     ├── edge-allow-user-scripts.png
     └── chrome-allow-user-scripts.png
@@ -112,7 +99,7 @@ Firefox 的 Tampermonkey 默认就允许运行用户脚本，无需此步骤。
 
 ## 自动更新
 
-油猴版本发布新版本时：
+发布新版本时：
 
 1. 修改脚本头部的 `@version`
 2. 推送到 `main` 分支

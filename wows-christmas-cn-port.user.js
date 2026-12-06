@@ -1,21 +1,31 @@
 // ==UserScript==
 // @name         战舰世界国服船池提交
 // @namespace    https://wows.shinoaki.com/
-// @version      2.0.0
+// @version      3.0.0
 // @updateURL    https://cdn.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/wows-christmas-cn-port.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/wows-christmas-cn-port.user.js
-// @description  主动请求 armory/logbook 的 vortex inventory 接口，把账号ID与战舰ID提交到 wows.shinoaki.com
+// @description  主动请求 armory/logbook 的 vortex inventory 接口，把账号ID与战舰ID提交到 wows.shinoaki.com（支持国服/亚服/美服/欧服）
 // @author       Xun
 // @match        https://armory.wowsgame.cn/*
 // @match        https://logbook.wowsgame.cn/*
+// @match        https://armory.worldofwarships.asia/*
+// @match        https://logbook.worldofwarships.asia/*
+// @match        https://armory.worldofwarships.com/*
+// @match        https://logbook.worldofwarships.com/*
+// @match        https://armory.worldofwarships.eu/*
+// @match        https://logbook.worldofwarships.eu/*
 // @run-at       document-idle
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @grant        unsafeWindow
 // @connect      armory.wowsgame.cn
 // @connect      vortex.wowsgame.cn
+// @connect      armory.worldofwarships.asia
 // @connect      vortex.worldofwarships.asia
+// @connect      armory.worldofwarships.com
+// @connect      vortex.worldofwarships.com
+// @connect      armory.worldofwarships.eu
+// @connect      vortex.worldofwarships.eu
 // @connect      v3-api.wows.shinoaki.com
 // @noframes
 // ==/UserScript==
@@ -26,15 +36,29 @@
     // ============ 配置 ============
     const API_BASE = 'https://v3-api.wows.shinoaki.com';
     const API_PATH = '/public/wows/christmas/ship/port';
-    const INVENTORY_QUERY = '{ inventory { vehicles } }';
-    const INVENTORY_BODY = JSON.stringify({query: INVENTORY_QUERY, variables: null, operationName: null});
+    const INVENTORY_BODY = JSON.stringify({
+        query: '{ inventory { vehicles } }',
+        variables: null,
+        operationName: null
+    });
+    // key 与后端 WowsServer 枚举一致
+    const REGIONS = [
+        {key: 'cn', name: '国服', armory: 'armory.wowsgame.cn', logbook: 'logbook.wowsgame.cn', vortex: 'vortex.wowsgame.cn', lang: 'zh-cn'},
+        {key: 'asia', name: '亚服', armory: 'armory.worldofwarships.asia', logbook: 'logbook.worldofwarships.asia', vortex: 'vortex.worldofwarships.asia', lang: 'zh-sg'},
+        {key: 'na', name: '美服', armory: 'armory.worldofwarships.com', logbook: 'logbook.worldofwarships.com', vortex: 'vortex.worldofwarships.com', lang: 'zh-sg'},
+        {key: 'eu', name: '欧服', armory: 'armory.worldofwarships.eu', logbook: 'logbook.worldofwarships.eu', vortex: 'vortex.worldofwarships.eu', lang: 'zh-sg'}
+    ];
     // ==============================
 
-    const STORE_KEY = 'wows_cn_port_v1';
-    const PANEL_ID = 'wows-cn-port-panel';
+    const STORE_PREFIX = 'wows_port_v2_';
+    const UI_KEY = 'wows_port_ui_v1';
+    const PANEL_ID = 'wows-port-panel';
+    const LAUNCHER_ID = 'wows-port-launcher';
     const SHIP_ID_RE = /^\d{1,19}$/;
+    const LANG_RE = /^\/([a-z]{2}(?:-[a-z]{2})?)(?:\/|$)/;
 
     const SITE = detectSite();
+    const STORE_KEY = STORE_PREFIX + (SITE ? SITE.region.key : 'unknown');
     const state = {
         accountId: null,
         vehicles: [],
@@ -44,37 +68,28 @@
         messageType: 'info'
     };
 
+    /**
+     * 军械库与指挥官日志同区共用一个 vortex；日志站没有账号信息接口，借用同区军械库的
+     */
     function detectSite() {
         const host = location.hostname;
-        const langMatch = location.pathname.match(/^\/([a-z]{2}-[a-z]{2})(\/|$)/);
-        const lang = langMatch ? langMatch[1] : 'zh-cn';
-        if (host === 'armory.wowsgame.cn') {
-            return {
-                key: 'armory',
-                name: '军械库',
-                accountInfoUrl: location.origin + '/' + lang + '/api/account/info/',
-                inventoryUrls: [
-                    'https://vortex.wowsgame.cn/api/graphql/inventory/',
-                    'https://vortex.worldofwarships.asia/api/graphql/inventory/'
-                ]
-            };
-        }
-        if (host === 'logbook.wowsgame.cn') {
-            return {
-                key: 'logbook',
-                name: '指挥官日志',
-                // logbook 没有账号信息接口，借用同域的军械库接口（Cookies 由插件请求携带）
-                accountInfoUrl: 'https://armory.wowsgame.cn/' + lang + '/api/account/info/',
-                inventoryUrls: [
-                    'https://vortex.wowsgame.cn/api/graphql/inventory/',
-                    'https://vortex.worldofwarships.asia/api/graphql/inventory/'
-                ]
-            };
-        }
-        return {key: 'unknown', name: host, accountInfoUrl: null, inventoryUrls: []};
+        const region = REGIONS.find(r => r.armory === host || r.logbook === host);
+        if (!region) return null;
+        const isLogbook = region.logbook === host;
+        const match = location.pathname.match(LANG_RE);
+        const lang = match ? match[1] : region.lang;
+        return {
+            region: region,
+            isLogbook: isLogbook,
+            name: region.name + ' · ' + (isLogbook ? '指挥官日志' : '军械库'),
+            accountInfoUrl: 'https://' + region.armory + '/' + lang + '/api/account/info/',
+            inventoryUrl: 'https://' + region.vortex + '/api/graphql/inventory/',
+            // 日志站跨域到军械库会被 CORS 拦，直接走 GM 请求
+            gmFirst: isLogbook
+        };
     }
 
-    // ---------- 本地缓存 ----------
+    // ---------- 本地缓存（按服务器分开存，切区不串数据） ----------
     const storage = {
         get(key, def) {
             try {
@@ -98,6 +113,20 @@
             }
         }
     };
+
+    // ---------- 界面状态（收起状态与图标位置，跨服务器共用一份） ----------
+    const ui = (() => {
+        const saved = storage.get(UI_KEY, null) || {};
+        return {
+            collapsed: saved.collapsed === true,
+            // 默认让开官网顶栏，不然图标会压在导航上
+            top: Number.isFinite(saved.top) ? saved.top : 96
+        };
+    })();
+
+    function saveUi() {
+        storage.set(UI_KEY, {collapsed: ui.collapsed, top: ui.top});
+    }
 
     function loadCache() {
         const cache = storage.get(STORE_KEY, null);
@@ -127,7 +156,7 @@
         try {
             json = text ? JSON.parse(text) : null;
         } catch (e) {
-            /* 非 JSON 响应（例如未登录跳转页） */
+            /* 非 JSON 响应（未登录时可能被重定向到首页 HTML） */
         }
         return {status: status, json: json};
     }
@@ -157,11 +186,9 @@
         return parseResponse(response.status, await response.text());
     }
 
-    /**
-     * preferGm=true 时优先用 GM 请求（跨域且未知 CORS 的接口），否则先用页面 fetch，失败再退回 GM
-     */
-    async function requestJson(url, init, preferGm) {
-        if (preferGm && typeof GM_xmlhttpRequest === 'function') {
+    /** gmFirst=true 先走 GM（跨域且页面侧被 CORS 拦的接口），否则先页面 fetch，失败再退回 GM */
+    async function requestJson(url, init, gmFirst) {
+        if (gmFirst && typeof GM_xmlhttpRequest === 'function') {
             try {
                 return await gmRequest(url, init);
             } catch (e) {
@@ -171,7 +198,7 @@
         try {
             return await pageRequest(url, init);
         } catch (e) {
-            if (!preferGm && typeof GM_xmlhttpRequest === 'function') {
+            if (!gmFirst && typeof GM_xmlhttpRequest === 'function') {
                 return gmRequest(url, init);
             }
             throw e;
@@ -179,42 +206,22 @@
     }
 
     async function fetchAccountId() {
-        if (!SITE.accountInfoUrl) {
-            throw new Error('当前页面不是 armory / logbook 国服站点');
-        }
+        if (!SITE) throw new Error('当前页面不是支持的军械库 / 指挥官日志站点');
         let lastError = null;
-        const gmFirst = SITE.key === 'logbook';
         try {
-            const result = await requestJson(SITE.accountInfoUrl, {}, gmFirst);
+            const result = await requestJson(SITE.accountInfoUrl, {}, SITE.gmFirst);
             if (result.status >= 200 && result.status < 300 && result.json && result.json.id) {
                 const id = Number(result.json.id);
                 if (Number.isSafeInteger(id) && id > 0) return String(id);
             }
-            lastError = new Error('账号信息接口返回异常（HTTP ' + result.status + '）');
+            lastError = new Error(result.json === null
+                ? '接口返回空，可能未登录或登录已过期'
+                : '账号信息接口返回异常（HTTP ' + result.status + '）');
         } catch (e) {
             lastError = e;
         }
-        // 兜底：页面自身可能已经把账号信息注入到 catalogue.state.account
-        const pageWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-        const injected = pageWindow.catalogue && pageWindow.catalogue.state && pageWindow.catalogue.state.account;
-        if (injected && injected.id) return String(injected.id);
-        const domInjected = readInjectedAccountId();
-        if (domInjected) return domInjected;
-        throw new Error('未获取到账号ID，请确认已登录国服官网（' + (lastError ? lastError.message : '未知错误') + '）');
-    }
-
-    /**
-     * 沙箱环境读不到页面变量时，直接从内联脚本文本里取服务端注入的账号ID
-     */
-    function readInjectedAccountId() {
-        const scripts = document.querySelectorAll('script:not([src])');
-        for (const script of scripts) {
-            const text = script.textContent || '';
-            if (!text.includes('catalogue.state')) continue;
-            const match = text.match(/["']?account["']?\s*:\s*\{[\s\S]{0,400}?["']?id["']?\s*:\s*(\d+)/);
-            if (match) return match[1];
-        }
-        return null;
+        throw new Error('未获取到账号ID，请确认已在' + SITE.region.name + '官网登录（'
+            + (lastError ? lastError.message : '未知错误') + '）');
     }
 
     function normalizeVehicles(vehicles) {
@@ -233,28 +240,24 @@
 
     async function fetchVehicles() {
         let lastError = null;
-        for (const url of SITE.inventoryUrls) {
-            try {
-                const result = await requestJson(url, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-                    body: INVENTORY_BODY
-                }, false);
-                const json = result.json;
-                const vehicles = json && json.data && json.data.inventory && json.data.inventory.vehicles;
-                if (Array.isArray(vehicles)) {
-                    return normalizeVehicles(vehicles);
-                }
-                if (json && json.data && json.data.inventory === null) {
-                    lastError = new Error('inventory 返回空数据，可能未登录或登录已过期');
-                } else if (json && json.errors) {
-                    lastError = new Error('inventory 接口返回错误：' + JSON.stringify(json.errors).slice(0, 120));
-                } else {
-                    lastError = new Error('inventory 接口响应异常（HTTP ' + result.status + '）');
-                }
-            } catch (e) {
-                lastError = e;
+        try {
+            const result = await requestJson(SITE.inventoryUrl, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+                body: INVENTORY_BODY
+            }, SITE.gmFirst);
+            const json = result.json;
+            const vehicles = json && json.data && json.data.inventory && json.data.inventory.vehicles;
+            if (Array.isArray(vehicles)) return normalizeVehicles(vehicles);
+            if (json && json.data && json.data.inventory === null) {
+                lastError = new Error('inventory 返回空数据，可能未登录或登录已过期');
+            } else if (json && json.errors) {
+                lastError = new Error('inventory 接口返回错误：' + JSON.stringify(json.errors).slice(0, 120));
+            } else {
+                lastError = new Error('inventory 接口响应异常（HTTP ' + result.status + '）');
             }
+        } catch (e) {
+            lastError = e;
         }
         throw new Error('获取港口数据失败：' + (lastError ? lastError.message : '未知错误'));
     }
@@ -304,6 +307,7 @@
         render();
         try {
             const json = await postJson(API_BASE + API_PATH, JSON.stringify({
+                server: SITE.region.key,
                 accountId: Number(state.accountId),
                 vehicles: state.vehicles
             }));
@@ -359,7 +363,7 @@
         const panel = document.createElement('div');
         panel.id = PANEL_ID;
         panel.style.cssText = [
-            'position:fixed', 'left:16px', 'top:16px', 'z-index:2147483647',
+            'position:fixed', 'left:16px', 'top:' + ui.top + 'px', 'z-index:2147483647',
             'width:300px', 'max-height:calc(100vh - 32px)', 'overflow:auto', 'padding:14px',
             'border-radius:12px', 'background:#1c2330', 'color:#e6edf3',
             'font:13px/1.6 "Microsoft YaHei",sans-serif',
@@ -367,19 +371,22 @@
         ].join(';');
         panel.innerHTML =
             '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
-            '  <span style="font-weight:600;font-size:14px">圣诞船池提交（国服）</span>' +
-            '  <span data-role="close" title="关闭" style="cursor:pointer;color:#8b98ab;font-size:16px;line-height:1">&times;</span>' +
+            '  <span style="font-weight:600;font-size:14px">圣诞船池提交（' + SITE.region.name + '）</span>' +
+            '  <span style="display:flex;align-items:center;gap:9px">' +
+            '    <span data-role="collapse" title="收起为图标" style="cursor:pointer;color:#8b98ab;font-size:15px;line-height:1">&laquo;</span>' +
+            '    <span data-role="close" title="关闭" style="cursor:pointer;color:#8b98ab;font-size:16px;line-height:1">&times;</span>' +
+            '  </span>' +
             '</div>' +
 
             '<div style="background:#161b24;border:1px solid #2f3b4d;border-radius:8px;padding:9px 10px;margin-bottom:10px;color:#b6c2d2">' +
-            '  点击「获取我的数据」后，脚本会向国服官网接口查询你的账号ID与港口战舰，' +
-            '  确认后由你点击「提交到网站」上传到 <span style="color:#e6edf3">wows.shinoaki.com</span>，用于统计国服玩家的圣诞船池。' +
+            '  点击「获取我的数据」后，脚本会向' + SITE.region.name + '官网接口查询你的账号ID与港口战舰，' +
+            '  确认后由你点击「提交到网站」上传到 <span style="color:#e6edf3">wows.shinoaki.com</span>，用于统计圣诞船池。' +
             '</div>' +
 
             '<details style="margin-bottom:10px;color:#b6c2d2">' +
             '  <summary style="cursor:pointer;color:#58a6ff;outline:none">采集内容与用途说明</summary>' +
             '  <div style="margin-top:6px;display:grid;row-gap:4px">' +
-            '    <div><span style="color:#8b98ab">采集内容：</span>国服账号ID、港口中拥有的战舰ID列表</div>' +
+            '    <div><span style="color:#8b98ab">采集内容：</span>账号ID、港口中拥有的战舰ID列表</div>' +
             '    <div><span style="color:#8b98ab">请求接口：</span>官网的账号信息接口与 vortex inventory 接口</div>' +
             '    <div><span style="color:#8b98ab">用途：</span>仅用于本站圣诞活动船池统计与掉落概率分析</div>' +
             '    <div><span style="color:#8b98ab">不会采集：</span>密码、令牌、战绩、聊天等任何其他信息</div>' +
@@ -401,6 +408,7 @@
             '<div data-role="message" style="margin-top:8px;word-break:break-all;min-height:20px"></div>';
 
         panel.querySelector('[data-role="close"]').addEventListener('click', () => panel.remove());
+        panel.querySelector('[data-role="collapse"]').addEventListener('click', collapse);
         panel.querySelector('[data-role="fetch"]').addEventListener('click', fetchData);
         panel.querySelector('[data-role="submit"]').addEventListener('click', submit);
         return panel;
@@ -433,10 +441,100 @@
             : state.messageType === 'err' ? '#f85149' : '#8b98ab';
     }
 
-    function mount() {
-        if (!document.body || document.getElementById(PANEL_ID)) return;
-        document.body.appendChild(buildPanel());
+    // ---------- 收起后的边缘图标 ----------
+    function buildLauncher() {
+        const el = document.createElement('div');
+        el.id = LAUNCHER_ID;
+        el.title = '圣诞船池提交（点击展开，可上下拖动）';
+        el.style.cssText = [
+            'position:fixed', 'left:0', 'top:' + ui.top + 'px', 'z-index:2147483647',
+            'width:26px', 'height:52px', 'box-sizing:border-box', 'border-radius:0 9px 9px 0',
+            'background:#2f81f7', 'color:#fff', 'cursor:pointer', 'user-select:none',
+            'touch-action:none', 'display:flex', 'align-items:center', 'justify-content:center',
+            'box-shadow:2px 0 12px rgba(47,129,247,.45)', 'transition:background .15s'
+        ].join(';');
+        const text = document.createElement('span');
+        text.textContent = '船池';
+        text.style.cssText = 'writing-mode:vertical-rl;letter-spacing:2px;font:600 13px/1 "Microsoft YaHei",sans-serif';
+        el.appendChild(text);
+        el.addEventListener('mouseenter', () => { el.style.background = '#4a95ff'; });
+        el.addEventListener('mouseleave', () => { el.style.background = '#2f81f7'; });
+        bindLauncherDrag(el);
+        return el;
+    }
+
+    /** 图标只贴左边上下拖，松手存位置；没拖动就当成点击 → 展开面板 */
+    function bindLauncherDrag(el) {
+        let drag = null;
+        el.addEventListener('pointerdown', e => {
+            drag = {startY: e.clientY, startTop: ui.top, moved: false};
+            el.setPointerCapture(e.pointerId);
+        });
+        el.addEventListener('pointermove', e => {
+            if (!drag) return;
+            const dy = e.clientY - drag.startY;
+            if (Math.abs(dy) > 3) drag.moved = true;
+            const maxTop = Math.max(0, window.innerHeight - el.offsetHeight);
+            ui.top = Math.min(Math.max(0, drag.startTop + dy), maxTop);
+            el.style.top = ui.top + 'px';
+        });
+        el.addEventListener('pointerup', e => {
+            if (!drag) return;
+            const moved = drag.moved;
+            drag = null;
+            el.releasePointerCapture(e.pointerId);
+            if (moved) saveUi();
+            else expand();
+        });
+        el.addEventListener('pointercancel', () => {
+            if (!drag) return;
+            drag = null;
+            saveUi();
+        });
+    }
+
+    function showPanel() {
+        const launcher = document.getElementById(LAUNCHER_ID);
+        if (launcher) launcher.remove();
+        if (document.getElementById(PANEL_ID)) return;
+        const panel = buildPanel();
+        document.body.appendChild(panel);
+        // 面板比视口高时把顶部夹回可见范围
+        const maxTop = Math.max(0, window.innerHeight - panel.offsetHeight - 8);
+        panel.style.top = Math.min(ui.top, maxTop) + 'px';
         render();
+    }
+
+    function showLauncher() {
+        const panel = document.getElementById(PANEL_ID);
+        if (panel) panel.remove();
+        if (document.getElementById(LAUNCHER_ID)) return;
+        const el = buildLauncher();
+        // 换了小窗口后旧位置可能落到屏幕外，收一下
+        const maxTop = Math.max(0, window.innerHeight - el.offsetHeight);
+        if (ui.top > maxTop) {
+            ui.top = maxTop;
+            el.style.top = ui.top + 'px';
+        }
+        document.body.appendChild(el);
+    }
+
+    function collapse() {
+        ui.collapsed = true;
+        saveUi();
+        showLauncher();
+    }
+
+    function expand() {
+        ui.collapsed = false;
+        saveUi();
+        showPanel();
+    }
+
+    function mount() {
+        if (!SITE || !document.body) return;
+        if (ui.collapsed) showLauncher();
+        else showPanel();
     }
 
     loadCache();
