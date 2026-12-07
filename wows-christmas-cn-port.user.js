@@ -1,19 +1,16 @@
 // ==UserScript==
 // @name         战舰世界国服船池提交
 // @namespace    https://wows.shinoaki.com/
-// @version      3.0.0
+// @version      3.4.1
 // @updateURL    https://cdn.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/wows-christmas-cn-port.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/wows-christmas-cn-port.user.js
-// @description  主动请求 armory/logbook 的 vortex inventory 接口，把账号ID与战舰ID提交到 wows.shinoaki.com（支持国服/亚服/美服/欧服）
+// @description  主动请求 armory 的 vortex inventory 接口，把账号ID与战舰ID提交到 wows.shinoaki.com（支持国服/亚服/美服/欧服/莱服）
 // @author       Xun
 // @match        https://armory.wowsgame.cn/*
-// @match        https://logbook.wowsgame.cn/*
 // @match        https://armory.worldofwarships.asia/*
-// @match        https://logbook.worldofwarships.asia/*
 // @match        https://armory.worldofwarships.com/*
-// @match        https://logbook.worldofwarships.com/*
 // @match        https://armory.worldofwarships.eu/*
-// @match        https://logbook.worldofwarships.eu/*
+// @match        https://armory.korabli.su/*
 // @run-at       document-idle
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
@@ -26,6 +23,8 @@
 // @connect      vortex.worldofwarships.com
 // @connect      armory.worldofwarships.eu
 // @connect      vortex.worldofwarships.eu
+// @connect      armory.korabli.su
+// @connect      vortex.korabli.su
 // @connect      v3-api.wows.shinoaki.com
 // @noframes
 // ==/UserScript==
@@ -41,12 +40,13 @@
         variables: null,
         operationName: null
     });
-    // key 与后端 WowsServer 枚举一致
+    // key 与后端 WowsServer 枚举一致；fixedLang = 语言写死在路径里，不跟 URL（莱服只有 /ru/）
     const REGIONS = [
-        {key: 'cn', name: '国服', armory: 'armory.wowsgame.cn', logbook: 'logbook.wowsgame.cn', vortex: 'vortex.wowsgame.cn', lang: 'zh-cn'},
-        {key: 'asia', name: '亚服', armory: 'armory.worldofwarships.asia', logbook: 'logbook.worldofwarships.asia', vortex: 'vortex.worldofwarships.asia', lang: 'zh-sg'},
-        {key: 'na', name: '美服', armory: 'armory.worldofwarships.com', logbook: 'logbook.worldofwarships.com', vortex: 'vortex.worldofwarships.com', lang: 'zh-sg'},
-        {key: 'eu', name: '欧服', armory: 'armory.worldofwarships.eu', logbook: 'logbook.worldofwarships.eu', vortex: 'vortex.worldofwarships.eu', lang: 'zh-sg'}
+        {key: 'cn', name: '国服', armory: 'armory.wowsgame.cn', vortex: 'vortex.wowsgame.cn', lang: 'zh-cn'},
+        {key: 'asia', name: '亚服', armory: 'armory.worldofwarships.asia', vortex: 'vortex.worldofwarships.asia', lang: 'zh-sg'},
+        {key: 'na', name: '美服', armory: 'armory.worldofwarships.com', vortex: 'vortex.worldofwarships.com', lang: 'zh-sg'},
+        {key: 'eu', name: '欧服', armory: 'armory.worldofwarships.eu', vortex: 'vortex.worldofwarships.eu', lang: 'zh-sg'},
+        {key: 'ru', name: '莱服', armory: 'armory.korabli.su', vortex: 'vortex.korabli.su', lang: 'ru', fixedLang: true}
     ];
     // ==============================
 
@@ -62,6 +62,8 @@
     const state = {
         accountId: null,
         vehicles: [],
+        ts: null,
+        balance: null,
         capturedAt: 0,
         busy: false,
         message: '点击「获取我的数据」开始',
@@ -69,23 +71,18 @@
     };
 
     /**
-     * 军械库与指挥官日志同区共用一个 vortex；日志站没有账号信息接口，借用同区军械库的
+     * 只认军械库：账号信息同源、船池走同区 vortex，日志站能做的它都能做
      */
     function detectSite() {
-        const host = location.hostname;
-        const region = REGIONS.find(r => r.armory === host || r.logbook === host);
+        const region = REGIONS.find(r => r.armory === location.hostname);
         if (!region) return null;
-        const isLogbook = region.logbook === host;
         const match = location.pathname.match(LANG_RE);
-        const lang = match ? match[1] : region.lang;
+        const lang = region.fixedLang || !match ? region.lang : match[1];
         return {
             region: region,
-            isLogbook: isLogbook,
-            name: region.name + ' · ' + (isLogbook ? '指挥官日志' : '军械库'),
+            name: region.name,
             accountInfoUrl: 'https://' + region.armory + '/' + lang + '/api/account/info/',
-            inventoryUrl: 'https://' + region.vortex + '/api/graphql/inventory/',
-            // 日志站跨域到军械库会被 CORS 拦，直接走 GM 请求
-            gmFirst: isLogbook
+            inventoryUrl: 'https://' + region.vortex + '/api/graphql/inventory/'
         };
     }
 
@@ -158,7 +155,7 @@
         } catch (e) {
             /* 非 JSON 响应（未登录时可能被重定向到首页 HTML） */
         }
-        return {status: status, json: json};
+        return {status: status, json: json, text: text};
     }
 
     function gmRequest(url, init) {
@@ -186,35 +183,37 @@
         return parseResponse(response.status, await response.text());
     }
 
-    /** gmFirst=true 先走 GM（跨域且页面侧被 CORS 拦的接口），否则先页面 fetch，失败再退回 GM */
-    async function requestJson(url, init, gmFirst) {
-        if (gmFirst && typeof GM_xmlhttpRequest === 'function') {
-            try {
-                return await gmRequest(url, init);
-            } catch (e) {
-                /* 退回页面请求 */
-            }
-        }
+    /** 先页面 fetch（带 Cookie、同源或 vortex 已放行 CORS），失败再退回 GM 请求 */
+    async function requestJson(url, init) {
         try {
             return await pageRequest(url, init);
         } catch (e) {
-            if (!gmFirst && typeof GM_xmlhttpRequest === 'function') {
+            if (typeof GM_xmlhttpRequest === 'function') {
                 return gmRequest(url, init);
             }
             throw e;
         }
     }
 
-    async function fetchAccountId() {
-        if (!SITE) throw new Error('当前页面不是支持的军械库 / 指挥官日志站点');
+    /**
+     * 账号信息一次取三样：id 用来提交，ts / balance 顺带上报资源（balance 为空时后端只写船池）
+     */
+    async function fetchAccountInfo() {
+        if (!SITE) throw new Error('当前页面不是支持的军械库站点');
         let lastError = null;
         try {
-            const result = await requestJson(SITE.accountInfoUrl, {}, SITE.gmFirst);
-            if (result.status >= 200 && result.status < 300 && result.json && result.json.id) {
-                const id = Number(result.json.id);
-                if (Number.isSafeInteger(id) && id > 0) return String(id);
+            // 莱服的账号接口不带 X-Requested-With 会 302 回首页（拿到 HTML），带上是 JSON；其他区带上也无副作用
+            const result = await requestJson(SITE.accountInfoUrl, {
+                headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+            });
+            const json = result.json;
+            if (result.status >= 200 && result.status < 300 && json && json.id) {
+                const id = Number(json.id);
+                if (Number.isSafeInteger(id) && id > 0) {
+                    return {id: String(id), ts: pickTs(json.ts), balance: pickBalance(json.balance)};
+                }
             }
-            lastError = new Error(result.json === null
+            lastError = new Error(json === null
                 ? '接口返回空，可能未登录或登录已过期'
                 : '账号信息接口返回异常（HTTP ' + result.status + '）');
         } catch (e) {
@@ -222,6 +221,26 @@
         }
         throw new Error('未获取到账号ID，请确认已在' + SITE.region.name + '官网登录（'
             + (lastError ? lastError.message : '未知错误') + '）');
+    }
+
+    /** account/info 的 ts 是 Unix 秒（浮点）；异常值不发，让后端用服务器时间 */
+    function pickTs(ts) {
+        const value = Number(ts);
+        return Number.isFinite(value) && value > 0 ? value : null;
+    }
+
+    /** 只留 currency/value，丢掉 paidPart 之类的噪音；单项非法就跳过，不让整单失败 */
+    function pickBalance(balance) {
+        if (!Array.isArray(balance)) return null;
+        const out = [];
+        for (const item of balance) {
+            if (!item) continue;
+            const currency = String(item.currency == null ? '' : item.currency).trim();
+            const value = Number(item.value);
+            if (!currency || !Number.isFinite(value) || value < 0) continue;
+            out.push({currency: currency, value: Math.round(value)});
+        }
+        return out.length ? out.slice(0, 64) : null;
     }
 
     function normalizeVehicles(vehicles) {
@@ -245,7 +264,7 @@
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
                 body: INVENTORY_BODY
-            }, SITE.gmFirst);
+            });
             const json = result.json;
             const vehicles = json && json.data && json.data.inventory && json.data.inventory.vehicles;
             if (Array.isArray(vehicles)) return normalizeVehicles(vehicles);
@@ -269,8 +288,10 @@
         setMessage('正在获取账号信息…', 'info');
         render();
         try {
-            const accountId = await fetchAccountId();
-            state.accountId = accountId;
+            const account = await fetchAccountInfo();
+            state.accountId = account.id;
+            state.ts = account.ts;
+            state.balance = account.balance;
             saveCache();
             setMessage('正在获取港口战舰数据…', 'info');
             render();
@@ -281,7 +302,9 @@
             state.vehicles = vehicles;
             state.capturedAt = Date.now();
             saveCache();
-            setMessage('获取成功，共 ' + vehicles.length + ' 艘，点击「提交到网站」上传', 'ok');
+            setMessage('获取成功，共 ' + vehicles.length + ' 艘'
+                + (state.balance ? '，资源 ' + state.balance.length + ' 项' : '')
+                + '，点击「提交到网站」上传', 'ok');
         } catch (e) {
             setMessage(e.message || String(e), 'err');
         } finally {
@@ -305,16 +328,23 @@
         state.busy = true;
         setMessage('正在提交 ' + state.vehicles.length + ' 艘…', 'info');
         render();
+        const body = JSON.stringify({
+            accountId: Number(state.accountId),
+            vehicles: state.vehicles,
+            ts: state.ts,
+            balance: state.balance
+        });
         try {
-            const json = await postJson(API_BASE + API_PATH, JSON.stringify({
-                server: SITE.region.key,
-                accountId: Number(state.accountId),
-                vehicles: state.vehicles
-            }));
-            if (json && json.code === 200) {
-                setMessage('提交成功，共 ' + json.data + ' 艘', 'ok');
+            const result = await submitRequest(body);
+            const json = result.json;
+            console.log('[船池提交] 请求体', body);
+            console.log('[船池提交] 响应', result.status, json || result.text);
+            if (result.status >= 200 && result.status < 300 && json && json.code === 200) {
+                setMessage('提交成功，共 ' + json.data + ' 艘'
+                    + (state.balance ? '，资源 ' + state.balance.length + ' 项' : ''), 'ok');
             } else {
-                setMessage('提交失败：' + ((json && json.message) || '未知错误'), 'err');
+                setMessage('提交失败（HTTP ' + result.status + '）：'
+                    + ((json && json.message) || String(result.text || '').slice(0, 200) || '空响应'), 'err');
             }
         } catch (e) {
             setMessage(e.message || String(e), 'err');
@@ -324,33 +354,24 @@
         }
     }
 
-    function postJson(url, body) {
-        return new Promise((resolve, reject) => {
-            const onOk = text => {
-                try {
-                    resolve(JSON.parse(text));
-                } catch (e) {
-                    reject(new Error('提交接口返回解析失败'));
-                }
-            };
-            if (typeof GM_xmlhttpRequest === 'function') {
-                GM_xmlhttpRequest({
-                    method: 'POST',
-                    url: url,
-                    data: body,
-                    headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-                    timeout: 30000,
-                    onload: r => onOk(r.responseText),
-                    onerror: () => reject(new Error('提交接口请求失败')),
-                    ontimeout: () => reject(new Error('提交接口请求超时'))
-                });
-            } else {
-                fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: body})
-                    .then(r => r.text())
-                    .then(onOk)
-                    .catch(() => reject(new Error('提交接口请求失败')));
-            }
-        });
+    /**
+     * 提交走页面 fetch，DevTools 的 Network 里能直接看到报文；被 CORS 拦或断网再退回 GM。
+     * 服务端 ACAO 是 *，带 credentials 会被浏览器判成非法组合，所以显式 omit（这个接口本来也不需要 Cookie）
+     */
+    async function submitRequest(body) {
+        const init = {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+            body: body,
+            credentials: 'omit'
+        };
+        try {
+            const response = await fetch(API_BASE + API_PATH, init);
+            return parseResponse(response.status, await response.text());
+        } catch (e) {
+            if (typeof GM_xmlhttpRequest !== 'function') throw e;
+            return gmRequest(API_BASE + API_PATH, init);
+        }
     }
 
     function setMessage(message, type) {
@@ -376,16 +397,16 @@
             '</div>' +
 
             '<div style="background:#161b24;border:1px solid #2f3b4d;border-radius:8px;padding:9px 10px;margin-bottom:10px;color:#b6c2d2">' +
-            '  点击「获取我的数据」后，脚本会向' + SITE.region.name + '官网接口查询你的账号ID与港口战舰，' +
+            '  点击「获取我的数据」后，脚本会向' + SITE.region.name + '官网接口查询你的账号ID、港口战舰与资源余额，' +
             '  确认后由你点击「提交到网站」上传到 <span style="color:#e6edf3">wows.shinoaki.com</span>，用于统计圣诞船池。' +
             '</div>' +
 
             '<details style="margin-bottom:10px;color:#b6c2d2">' +
             '  <summary style="cursor:pointer;color:#58a6ff;outline:none">采集内容与用途说明</summary>' +
             '  <div style="margin-top:6px;display:grid;row-gap:4px">' +
-            '    <div><span style="color:#8b98ab">采集内容：</span>账号ID、港口中拥有的战舰ID列表</div>' +
+            '    <div><span style="color:#8b98ab">采集内容：</span>账号ID、港口战舰ID列表、资源余额（金币/银币/煤/钢/全局经验等）与数据时间</div>' +
             '    <div><span style="color:#8b98ab">请求接口：</span>官网的账号信息接口与 vortex inventory 接口</div>' +
-            '    <div><span style="color:#8b98ab">用途：</span>仅用于本站圣诞活动船池统计与掉落概率分析</div>' +
+            '    <div><span style="color:#8b98ab">用途：</span>仅用于本站圣诞活动船池统计、掉落概率分析与资源展示</div>' +
             '    <div><span style="color:#8b98ab">不会采集：</span>密码、令牌、战绩、聊天等任何其他信息</div>' +
             '    <div><span style="color:#8b98ab">保留方式：</span>数据保存在本地浏览器缓存，可随时关闭面板或清除</div>' +
             '  </div>' +
@@ -395,6 +416,7 @@
             '  <div><span style="color:#8b98ab">当前页面：</span><span data-role="site">-</span></div>' +
             '  <div><span style="color:#8b98ab">账号ID：</span><span data-role="account">未获取</span></div>' +
             '  <div><span style="color:#8b98ab">已获取：</span><span data-role="count">0 艘</span></div>' +
+            '  <div><span style="color:#8b98ab">资源：</span><span data-role="balance">未获取</span></div>' +
             '  <div><span style="color:#8b98ab">获取时间：</span><span data-role="time">-</span></div>' +
             '</div>' +
 
@@ -417,6 +439,9 @@
         panel.querySelector('[data-role="site"]').textContent = SITE.name;
         panel.querySelector('[data-role="account"]').textContent = state.accountId || '未获取';
         panel.querySelector('[data-role="count"]').textContent = state.vehicles.length + ' 艘';
+        panel.querySelector('[data-role="balance"]').textContent = state.balance
+            ? state.balance.length + ' 项'
+            : '未获取';
         panel.querySelector('[data-role="time"]').textContent = state.capturedAt
             ? new Date(state.capturedAt).toLocaleString()
             : '-';

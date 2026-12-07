@@ -2,18 +2,21 @@
 
 油猴脚本：读取官网的账号ID与港口战舰ID，提交到 [wows.shinoaki.com](https://wows.shinoaki.com)，用于统计玩家的圣诞船池与掉落概率。
 
-支持国服、亚服、美服、欧服四个服务器，在任意一个区的军械库或指挥官日志页面都能用。
+支持国服、亚服、美服、欧服、莱服五个服务器，在任意一个区的军械库页面使用。
 
 ## 支持的服务器
 
-| 服务器 | 军械库 | 指挥官日志 | vortex |
-| --- | --- | --- | --- |
-| 国服 | [armory.wowsgame.cn](https://armory.wowsgame.cn/zh-cn/) | [logbook.wowsgame.cn](https://logbook.wowsgame.cn/) | vortex.wowsgame.cn |
-| 亚服 | [armory.worldofwarships.asia](https://armory.worldofwarships.asia/zh-sg/) | logbook.worldofwarships.asia | vortex.worldofwarships.asia |
-| 美服 | [armory.worldofwarships.com](https://armory.worldofwarships.com/zh-sg/) | logbook.worldofwarships.com | vortex.worldofwarships.com |
-| 欧服 | [armory.worldofwarships.eu](https://armory.worldofwarships.eu/zh-sg/) | logbook.worldofwarships.eu | vortex.worldofwarships.eu |
+| 服务器 | 军械库 | vortex |
+| --- | --- | --- |
+| 国服 | [armory.wowsgame.cn](https://armory.wowsgame.cn/zh-cn/) | vortex.wowsgame.cn |
+| 亚服 | [armory.worldofwarships.asia](https://armory.worldofwarships.asia/zh-sg/) | vortex.worldofwarships.asia |
+| 美服 | [armory.worldofwarships.com](https://armory.worldofwarships.com/zh-sg/) | vortex.worldofwarships.com |
+| 欧服 | [armory.worldofwarships.eu](https://armory.worldofwarships.eu/zh-sg/) | vortex.worldofwarships.eu |
+| 莱服 | [armory.korabli.su](https://armory.korabli.su/ru/) | vortex.korabli.su |
 
-语言前缀按当前页面地址自动识别，例如 `/zh-sg/`、`/en/`、`/zh-cn/`。
+只支持军械库：账号信息与船池都能在军械库页面拿到，指挥官日志（logbook）没有额外能力，脚本不再注入那里。
+
+语言前缀按当前页面地址自动识别，例如 `/zh-sg/`、`/en/`、`/zh-cn/`；莱服固定 `/ru/`。
 
 ## 采集内容
 
@@ -21,11 +24,13 @@
 | --- | --- |
 | 账号ID | 官网 `/{语言}/api/account/info/` 返回的 `id` |
 | 战舰ID列表 | vortex `inventory` 接口中的 `data.inventory.vehicles` |
-| 服务器 | 由当前页面域名判断，随提交报文一起上传（`cn` / `asia` / `na` / `eu`） |
+| 资源余额 | `account/info` 的 `balance[]`（只取 `currency` / `value`）与 `ts` |
+| 服务器 | 由当前页面域名判断，只用于本地缓存分键，不上传 |
 
 - 仅在你点击「获取我的数据」后才发起请求，页面加载时不联网
 - 不会采集密码、令牌、战绩、聊天等任何其他信息
 - 数据按服务器分开缓存在浏览器本地，切换服务器不会串数据
+- 资源余额只在当次获取后提交时上传；从缓存提交只更新船池，不会把旧资源当新数据
 
 ## 安装
 
@@ -78,7 +83,7 @@ Firefox 的 Tampermonkey 默认就允许运行用户脚本，无需此步骤。
 ## 使用
 
 1. 在浏览器中登录对应服务器的官网
-2. 打开该区的军械库（或指挥官日志），例如 <https://armory.worldofwarships.asia/zh-sg/>
+2. 打开该区的军械库，例如 <https://armory.worldofwarships.asia/zh-sg/>
 3. 左上角面板点击「获取我的数据」，脚本会请求账号信息与港口数据
 4. 确认数量无误后点击「提交到网站」
 
