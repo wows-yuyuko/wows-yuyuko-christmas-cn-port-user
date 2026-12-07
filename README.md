@@ -111,8 +111,10 @@ Firefox 的 Tampermonkey 默认就允许运行用户脚本，无需此步骤。
 1. 修改脚本头部的 `@version`
 2. 推送到 `main` 分支
 
-jsDelivr 对 `@main` 约有 12 小时缓存，需要立即生效时请求一次：
+jsDelivr 对 `@main` 约有 12 小时缓存。推送后想让更新立刻生效，在浏览器里打开一次下面的缓存刷新链接（页面返回 JSON 即表示已清除）：
 
 ```
 https://purge.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/wows-christmas-cn-port.user.js
 ```
+
+之后再让 Tampermonkey 检查脚本更新即可。
