@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         战舰世界国服船池提交
 // @namespace    https://wows.shinoaki.com/
-// @version      3.4.1
+// @version      3.4.2
 // @updateURL    https://cdn.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/wows-christmas-cn-port.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/wows-christmas-cn-port.user.js
 // @description  主动请求 armory 的 vortex inventory 接口，把账号ID与战舰ID提交到 wows.shinoaki.com（支持国服/亚服/美服/欧服/莱服）
@@ -329,6 +329,7 @@
         setMessage('正在提交 ' + state.vehicles.length + ' 艘…', 'info');
         render();
         const body = JSON.stringify({
+            server: SITE.region.key,
             accountId: Number(state.accountId),
             vehicles: state.vehicles,
             ts: state.ts,

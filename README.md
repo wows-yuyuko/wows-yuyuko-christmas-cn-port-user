@@ -25,7 +25,7 @@
 | 账号ID | 官网 `/{语言}/api/account/info/` 返回的 `id` |
 | 战舰ID列表 | vortex `inventory` 接口中的 `data.inventory.vehicles` |
 | 资源余额 | `account/info` 的 `balance[]`（只取 `currency` / `value`）与 `ts` |
-| 服务器 | 由当前页面域名判断，只用于本地缓存分键，不上传 |
+| 服务器 | 由当前页面域名判断（`cn` / `asia` / `na` / `eu` / `ru`），用于本地缓存分键，并随提交上报 |
 
 - 仅在你点击「获取我的数据」后才发起请求，页面加载时不联网
 - 不会采集密码、令牌、战绩、聊天等任何其他信息
