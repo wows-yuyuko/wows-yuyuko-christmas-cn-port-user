@@ -54,6 +54,11 @@
 https://cdn.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/wows-christmas-cn-port.user.js
 ```
 
+国内备用下载地址(更新会慢一点)
+
+```
+https://replay-wows.shinoaki.com/nahida-static/wows-christmas-cn-port.user.js
+```
 脚本带 `@updateURL` / `@downloadURL`，发布新版本后 Tampermonkey 会自动检查更新（默认每 24 小时一次，也可在管理面板手动「检查脚本更新」）。
 
 ### 第三步：开启用户脚本权限（Chrome / Edge 必做）
