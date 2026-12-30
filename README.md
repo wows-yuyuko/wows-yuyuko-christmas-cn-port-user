@@ -6,13 +6,13 @@
 
 ## 支持的服务器
 
-| 服务器 | 军械库 | vortex |
-| --- | --- | --- |
-| 国服 | [armory.wowsgame.cn](https://armory.wowsgame.cn/zh-cn/) | vortex.wowsgame.cn |
-| 亚服 | [armory.worldofwarships.asia](https://armory.worldofwarships.asia/zh-sg/) | vortex.worldofwarships.asia |
-| 美服 | [armory.worldofwarships.com](https://armory.worldofwarships.com/zh-sg/) | vortex.worldofwarships.com |
-| 欧服 | [armory.worldofwarships.eu](https://armory.worldofwarships.eu/zh-sg/) | vortex.worldofwarships.eu |
-| 莱服 | [armory.korabli.su](https://armory.korabli.su/ru/) | vortex.korabli.su |
+| 服务器 | 军械库                                                                    |
+|--------|---------------------------------------------------------------------------|
+| 国服   | [armory.wowsgame.cn](https://armory.wowsgame.cn/zh-cn/)                   |
+| 亚服   | [armory.worldofwarships.asia](https://armory.worldofwarships.asia/zh-sg/) |
+| 美服   | [armory.worldofwarships.com](https://armory.worldofwarships.com/zh-sg/)   |
+| 欧服   | [armory.worldofwarships.eu](https://armory.worldofwarships.eu/zh-sg/)     |
+| 莱服   | [armory.korabli.su](https://armory.korabli.su/ru/)                        |
 
 只支持军械库：账号信息与船池都能在军械库页面拿到，指挥官日志（logbook）没有额外能力，脚本不再注入那里。
 
@@ -20,13 +20,13 @@
 
 ## 采集内容
 
-| 数据 | 说明 |
-| --- | --- |
-| 账号ID | 官网 `/{语言}/api/account/info/` 返回的 `id` |
-| 战舰ID列表 | vortex `/api/inventory/` 中的 `data.ships`（REST 不可用时回退 GraphQL `data.inventory.vehicles`） |
-| 未开箱箱子 | vortex `/api/inventory/` 中的 `data.lootboxes_without_dropped_rewards`（`{箱子ID: 数量}`，含圣诞箱） |
-| 资源余额 | `account/info` 的 `balance[]`（只取 `currency` / `value`）与 `ts` |
-| 服务器 | 由当前页面域名判断（`cn` / `asia` / `na` / `eu` / `ru`），用于本地缓存分键，并随提交上报 |
+| 数据       | 说明                                                                                     |
+|------------|------------------------------------------------------------------------------------------|
+| 账号ID     |                                                                                          |
+| 战舰ID列表 |                                                                                          |
+| 未开箱箱子 |                                                                                          |
+| 资源余额   |                                                                                          |
+| 服务器     | 由当前页面域名判断（`cn` / `asia` / `na` / `eu` / `ru`），用于本地缓存分键，并随提交上报 |
 
 - 仅在你点击「获取我的数据」后才发起请求，页面加载时不联网
 - 不会采集密码、令牌、战绩、聊天等任何其他信息
@@ -39,11 +39,11 @@
 
 ### 第一步：安装 Tampermonkey
 
-| 浏览器 | 官方地址 |
-| --- | --- |
-| Chrome | https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo |
-| Edge | https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd |
-| Firefox | https://addons.mozilla.org/firefox/addon/tampermonkey/ |
+| 浏览器  | 官方地址                                                                                        |
+|---------|-------------------------------------------------------------------------------------------------|
+| Chrome  | https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo          |
+| Edge    | https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd |
+| Firefox | https://addons.mozilla.org/firefox/addon/tampermonkey/                                          |
 
 官网：https://www.tampermonkey.net/
 
@@ -60,6 +60,7 @@ https://cdn.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/
 ```
 https://replay-wows.shinoaki.com/nahida-static/wows-christmas-cn-port.user.js
 ```
+
 脚本带 `@updateURL` / `@downloadURL`，发布新版本后 Tampermonkey 会自动检查更新（默认每 24 小时一次，也可在管理面板手动「检查脚本更新」）。
 
 ### 第三步：开启用户脚本权限（Chrome / Edge 必做）
