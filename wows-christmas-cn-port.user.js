@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         战舰世界国服船池提交
 // @namespace    https://wows.shinoaki.com/
-// @version      3.4.2
+// @version      3.5.0
 // @updateURL    https://cdn.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/wows-christmas-cn-port.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/wows-yuyuko/wows-yuyuko-christmas-cn-port-user@main/wows-christmas-cn-port.user.js
 // @description  主动请求 armory 的 vortex inventory 接口，把账号ID与战舰ID提交到 wows.shinoaki.com（支持国服/亚服/美服/欧服/莱服）
@@ -64,6 +64,7 @@
         vehicles: [],
         ts: null,
         balance: null,
+        lootboxes: null,
         capturedAt: 0,
         busy: false,
         message: '点击「获取我的数据」开始',
@@ -82,7 +83,8 @@
             region: region,
             name: region.name,
             accountInfoUrl: 'https://' + region.armory + '/' + lang + '/api/account/info/',
-            inventoryUrl: 'https://' + region.vortex + '/api/graphql/inventory/'
+            inventoryUrl: 'https://' + region.vortex + '/api/inventory/',
+            inventoryGraphqlUrl: 'https://' + region.vortex + '/api/graphql/inventory/'
         };
     }
 
@@ -257,10 +259,64 @@
         return ids;
     }
 
-    async function fetchVehicles() {
+    /** REST inventory 的 lootboxes_without_dropped_rewards 是 {箱子ID: 数量}：过滤脏数据、按 ID 排序，最多 200 种 */
+    function pickLootboxes(raw) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+        const entries = [];
+        for (const key of Object.keys(raw)) {
+            if (!SHIP_ID_RE.test(key)) continue;
+            const count = Number(raw[key]);
+            if (!Number.isSafeInteger(count) || count <= 0) continue;
+            entries.push([Number(key), count]);
+        }
+        entries.sort((a, b) => a[0] - b[0]);
+        const out = {};
+        for (const entry of entries.slice(0, 200)) out[String(entry[0])] = entry[1];
+        return out;
+    }
+
+    /** 未开箱箱子（{箱子ID: 数量}）汇总；null 表示这次没拿到 */
+    function lootboxStats(map) {
+        if (!map) return null;
+        let types = 0;
+        let total = 0;
+        for (const key of Object.keys(map)) {
+            types++;
+            total += map[key];
+        }
+        return {types: types, total: total};
+    }
+
+    async function fetchInventory() {
+        let restError = null;
+        try {
+            const result = await requestJson(SITE.inventoryUrl, {headers: {'Accept': 'application/json'}});
+            const json = result.json;
+            const data = json && json.data;
+            if (result.status >= 200 && result.status < 300 && json && json.status === 'ok' && data && Array.isArray(data.ships)) {
+                return {
+                    vehicles: normalizeVehicles(data.ships),
+                    lootboxes: pickLootboxes(data.lootboxes_without_dropped_rewards)
+                };
+            }
+            restError = new Error(json === null
+                ? '接口返回空，可能未登录或登录已过期'
+                : '接口响应异常（HTTP ' + result.status + '）');
+        } catch (e) {
+            restError = e;
+        }
+        // REST 不可用时退回 GraphQL 只取船池；这次拿不到未开箱箱子，lootboxes 保持 null 让后端不覆盖旧值
+        try {
+            return {vehicles: await fetchVehiclesGraphql(), lootboxes: null};
+        } catch (e) {
+            throw new Error(e.message + '（REST：' + restError.message + '）');
+        }
+    }
+
+    async function fetchVehiclesGraphql() {
         let lastError = null;
         try {
-            const result = await requestJson(SITE.inventoryUrl, {
+            const result = await requestJson(SITE.inventoryGraphqlUrl, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
                 body: INVENTORY_BODY
@@ -295,15 +351,19 @@
             saveCache();
             setMessage('正在获取港口战舰数据…', 'info');
             render();
-            const vehicles = await fetchVehicles();
+            const inventory = await fetchInventory();
+            const vehicles = inventory.vehicles;
             if (vehicles.length === 0) {
                 throw new Error('接口返回的战舰列表为空，请在官网确认账号状态');
             }
             state.vehicles = vehicles;
+            state.lootboxes = inventory.lootboxes;
             state.capturedAt = Date.now();
             saveCache();
+            const boxStats = lootboxStats(state.lootboxes);
             setMessage('获取成功，共 ' + vehicles.length + ' 艘'
                 + (state.balance ? '，资源 ' + state.balance.length + ' 项' : '')
+                + (boxStats ? '，未开箱箱子 ' + boxStats.total + ' 个' : '')
                 + '，点击「提交到网站」上传', 'ok');
         } catch (e) {
             setMessage(e.message || String(e), 'err');
@@ -333,7 +393,8 @@
             accountId: Number(state.accountId),
             vehicles: state.vehicles,
             ts: state.ts,
-            balance: state.balance
+            balance: state.balance,
+            lootboxes: state.lootboxes
         });
         try {
             const result = await submitRequest(body);
@@ -341,8 +402,10 @@
             console.log('[船池提交] 请求体', body);
             console.log('[船池提交] 响应', result.status, json || result.text);
             if (result.status >= 200 && result.status < 300 && json && json.code === 200) {
+                const boxStats = lootboxStats(state.lootboxes);
                 setMessage('提交成功，共 ' + json.data + ' 艘'
-                    + (state.balance ? '，资源 ' + state.balance.length + ' 项' : ''), 'ok');
+                    + (state.balance ? '，资源 ' + state.balance.length + ' 项' : '')
+                    + (boxStats ? '，未开箱箱子 ' + boxStats.total + ' 个' : ''), 'ok');
             } else {
                 setMessage('提交失败（HTTP ' + result.status + '）：'
                     + ((json && json.message) || String(result.text || '').slice(0, 200) || '空响应'), 'err');
@@ -405,7 +468,7 @@
             '<details style="margin-bottom:10px;color:#b6c2d2">' +
             '  <summary style="cursor:pointer;color:#58a6ff;outline:none">采集内容与用途说明</summary>' +
             '  <div style="margin-top:6px;display:grid;row-gap:4px">' +
-            '    <div><span style="color:#8b98ab">采集内容：</span>账号ID、港口战舰ID列表、资源余额（金币/银币/煤/钢/全局经验等）与数据时间</div>' +
+            '    <div><span style="color:#8b98ab">采集内容：</span>账号ID、港口战舰ID列表、资源余额（金币/银币/煤/钢/全局经验等）、未开箱补给箱（箱型ID与数量）与数据时间</div>' +
             '    <div><span style="color:#8b98ab">请求接口：</span>官网的账号信息接口与 vortex inventory 接口</div>' +
             '    <div><span style="color:#8b98ab">用途：</span>仅用于本站圣诞活动船池统计、掉落概率分析与资源展示</div>' +
             '    <div><span style="color:#8b98ab">不会采集：</span>密码、令牌、战绩、聊天等任何其他信息</div>' +
@@ -418,6 +481,7 @@
             '  <div><span style="color:#8b98ab">账号ID：</span><span data-role="account">未获取</span></div>' +
             '  <div><span style="color:#8b98ab">已获取：</span><span data-role="count">0 艘</span></div>' +
             '  <div><span style="color:#8b98ab">资源：</span><span data-role="balance">未获取</span></div>' +
+            '  <div><span style="color:#8b98ab">未开箱箱子：</span><span data-role="lootboxes">未获取</span></div>' +
             '  <div><span style="color:#8b98ab">获取时间：</span><span data-role="time">-</span></div>' +
             '</div>' +
 
@@ -442,6 +506,10 @@
         panel.querySelector('[data-role="count"]').textContent = state.vehicles.length + ' 艘';
         panel.querySelector('[data-role="balance"]').textContent = state.balance
             ? state.balance.length + ' 项'
+            : '未获取';
+        const boxStats = lootboxStats(state.lootboxes);
+        panel.querySelector('[data-role="lootboxes"]').textContent = boxStats
+            ? boxStats.total + ' 个（' + boxStats.types + ' 种）'
             : '未获取';
         panel.querySelector('[data-role="time"]').textContent = state.capturedAt
             ? new Date(state.capturedAt).toLocaleString()

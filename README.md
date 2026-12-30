@@ -23,14 +23,15 @@
 | 数据 | 说明 |
 | --- | --- |
 | 账号ID | 官网 `/{语言}/api/account/info/` 返回的 `id` |
-| 战舰ID列表 | vortex `inventory` 接口中的 `data.inventory.vehicles` |
+| 战舰ID列表 | vortex `/api/inventory/` 中的 `data.ships`（REST 不可用时回退 GraphQL `data.inventory.vehicles`） |
+| 未开箱箱子 | vortex `/api/inventory/` 中的 `data.lootboxes_without_dropped_rewards`（`{箱子ID: 数量}`，含圣诞箱） |
 | 资源余额 | `account/info` 的 `balance[]`（只取 `currency` / `value`）与 `ts` |
 | 服务器 | 由当前页面域名判断（`cn` / `asia` / `na` / `eu` / `ru`），用于本地缓存分键，并随提交上报 |
 
 - 仅在你点击「获取我的数据」后才发起请求，页面加载时不联网
 - 不会采集密码、令牌、战绩、聊天等任何其他信息
 - 数据按服务器分开缓存在浏览器本地，切换服务器不会串数据
-- 资源余额只在当次获取后提交时上传；从缓存提交只更新船池，不会把旧资源当新数据
+- 资源余额与未开箱箱子只在当次获取后提交时上传；从缓存提交只更新船池，不会把旧数据当新数据
 
 ## 安装
 
